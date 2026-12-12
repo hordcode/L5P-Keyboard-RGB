@@ -42,7 +42,7 @@ struct Cli {
     gui: bool,
 
     /// Do not show the window when launching (use along the --gui flag)
-    #[arg(short = 'w', long, default_value_t = false)]
+    #[arg(short = 'w', long, visible_alias = "hide-window", default_value_t = false)]
     hide_window: bool,
 }
 
@@ -304,5 +304,12 @@ mod tests {
         assert_eq!(parse_background(&["-g", "-w", "set", "-e", "Ripple", "-c", COLORS, "-g", background]).unwrap(), expected);
         assert_eq!(parse_background(&["set", "-e", "Ripple", "-c", COLORS, "--background", background]).unwrap(), expected);
         assert!(parse_background(&["set", "-e", "Ripple", "-c", COLORS, "-g", "0,20,80"]).is_err());
+    }
+
+    #[test]
+    fn hide_window_accepts_both_spellings() {
+        for flag in ["-w", "--hideWindow", "--hide-window"] {
+            assert!(Cli::try_parse_from(["legion-kb-rgb", "--gui", flag]).unwrap().hide_window);
+        }
     }
 }

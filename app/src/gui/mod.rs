@@ -33,12 +33,13 @@ use crate::{
     DENY_HIDING,
 };
 
-use self::{menu_bar::MenuBarState, saved_items::SavedItems, style::Theme};
+use self::{menu_bar::MenuBarState, saved_items::SavedItems, style::Theme, waker::WindowWaker};
 
 mod menu_bar;
 mod modals;
 mod saved_items;
 pub mod style;
+mod waker;
 
 pub struct App {
     instance_not_unique: bool,
@@ -47,6 +48,7 @@ pub struct App {
 
     has_tray: Arc<AtomicBool>,
     visible: Arc<AtomicBool>,
+    waker: WindowWaker,
 
     manager: Option<EffectManager>,
     state_changed: bool,
@@ -134,6 +136,7 @@ impl App {
 
             has_tray,
             visible,
+            waker: WindowWaker::default(),
 
             manager,
             // Default to true for an instant update on launch
@@ -160,27 +163,38 @@ impl App {
         app
     }
 
-    pub fn init(self, cc: &CreationContext<'_>) -> Self {
+    pub fn init(mut self, cc: &CreationContext<'_>) -> Self {
+        self.waker = WindowWaker::new(cc);
+
         if !*DENY_HIDING {
+            // There would be no way to bring the window back without a tray, and errors must be seen
+            if !self.has_tray.load(Ordering::SeqCst) || self.manager.is_none() {
+                self.visible.store(true, Ordering::SeqCst);
+            }
             cc.egui_ctx.send_viewport_cmd(ViewportCommand::Visible(self.visible.load(Ordering::SeqCst)));
         }
 
         let egui_ctx = cc.egui_ctx.clone();
         let gui_tx = self.gui_tx.clone();
         let has_tray = self.has_tray.clone();
+        let visible = self.visible.clone();
+        let waker = self.waker;
 
         std::thread::spawn(move || loop {
             if let Ok(event) = MenuEvent::receiver().recv() {
                 if event.id == SHOW_ID {
                     egui_ctx.request_repaint();
 
+                    visible.store(true, Ordering::SeqCst);
                     egui_ctx.send_viewport_cmd(ViewportCommand::Visible(true));
                     egui_ctx.send_viewport_cmd(ViewportCommand::Focus);
+                    waker.wake();
                 } else if event.id == QUIT_ID {
                     egui_ctx.request_repaint();
 
                     let _ = gui_tx.send(GuiMessage::Quit);
                     has_tray.store(false, Ordering::SeqCst);
+                    waker.wake();
                 }
             }
         });
@@ -207,6 +221,7 @@ impl App {
                     if chord_pressed && !active {
                         let _ = gui_tx_c.send(GuiMessage::CycleProfiles);
                         ctx.request_repaint();
+                        waker.wake();
                     }
                     active = chord_pressed;
                 }
@@ -263,14 +278,15 @@ impl eframe::App for App {
         }
 
         self.handle_close_request(ctx);
+
+        // Hidden windows don't get the repaints egui asks for, see `WindowWaker`
+        if !self.visible.load(Ordering::SeqCst) && ctx.has_requested_repaint() {
+            self.waker.wake();
+        }
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        let SavedItems { profiles, custom_effects, .. } = self.saved_items.clone();
-
-        let mut settings = Settings::new(profiles, custom_effects, self.current_profile.clone());
-
-        settings.save();
+        self.save_settings();
 
         self.visible.store(false, Ordering::SeqCst);
 
@@ -302,6 +318,14 @@ impl App {
 
         // ctx.set_fonts(text_utils::get_font_def());
         ctx.set_style(style);
+    }
+
+    fn save_settings(&self) {
+        let SavedItems { profiles, custom_effects, .. } = self.saved_items.clone();
+
+        let mut settings = Settings::new(profiles, custom_effects, self.current_profile.clone());
+
+        settings.save();
     }
 
     fn exit_app(&mut self) {
@@ -408,6 +432,10 @@ impl App {
             if self.has_tray.load(Ordering::Relaxed) {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+                self.visible.store(false, Ordering::SeqCst);
+
+                // The app may get killed on shutdown without ever being properly closed
+                self.save_settings();
             } else {
                 // Close normally
             }

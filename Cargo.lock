@@ -3778,6 +3778,7 @@ dependencies = [
  "open",
  "photon-rs",
  "rand 0.9.5",
+ "raw-window-handle",
  "regex",
  "scrap",
  "serde 1.0.229",
