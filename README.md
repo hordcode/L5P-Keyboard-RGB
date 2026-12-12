@@ -149,6 +149,12 @@ legion-kb-rgb set -e Static -c 255,0,0,255,0,0,255,0,0,255,0,0
 legion-kb-rgb set -e SmoothWave -s 4 -b 2 -d Left
 ```
 
+- Using the Ripple effect with orange ripples over a blue background
+
+```sh
+legion-kb-rgb set -e Ripple -c 255,90,0,255,90,0,255,90,0,255,90,0 -g 0,20,80,0,20,80,0,20,80,0,20,80 -s 3 -b High
+```
+
 ## Compatibility
 
 This program has been tested to work on:

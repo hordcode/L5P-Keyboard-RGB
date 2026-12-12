@@ -48,6 +48,10 @@ impl Effects {
         matches!(self, Self::Static | Self::Breath | Self::Lightning | Self::Swipe { .. } | Self::Fade | Self::Ripple)
     }
 
+    pub fn takes_background_color(self) -> bool {
+        matches!(self, Self::Ripple)
+    }
+
     pub fn takes_direction(self) -> bool {
         matches!(self, Self::Wave | Self::SmoothWave { .. } | Self::Swipe { .. })
     }

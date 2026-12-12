@@ -62,6 +62,10 @@ enum Commands {
         #[arg(short, long, default_value = "0,0,0,0,0,0,0,0,0,0,0,0", value_parser = parse_colors)]
         colors: Option<[u8; 12]>,
 
+        /// List of 4 RGB triplets to use as the background (Ripple only), same format as the colors
+        #[arg(short = 'g', long, default_value = "0,0,0,0,0,0,0,0,0,0,0,0", value_parser = parse_colors)]
+        background: [u8; 12],
+
         /// The brightness of the effect [possible values: Low, High]
         #[arg(short, long, default_value = "Low", value_parser)]
         brightness: Brightness,
@@ -192,6 +196,7 @@ fn parse_cli() -> Result<CliOutput, CliError> {
             Commands::Set {
                 effect,
                 colors,
+                background,
                 brightness,
                 speed,
                 direction,
@@ -210,6 +215,7 @@ fn parse_cli() -> Result<CliOutput, CliError> {
                 let mut profile = Profile {
                     name: None,
                     rgb_zones: profile::arr_to_zones(rgb_array),
+                    background_zones: profile::arr_to_zones(background),
                     effect,
                     direction,
                     speed,
@@ -270,4 +276,33 @@ fn parse_cli() -> Result<CliOutput, CliError> {
         hide_window: cli.hide_window,
         output_type: OutputType::NoArgs,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const COLORS: &str = "255,90,0,255,90,0,255,90,0,255,90,0";
+
+    fn parse_background(args: &[&str]) -> std::result::Result<[u8; 12], clap::Error> {
+        match Cli::try_parse_from([&["legion-kb-rgb"], args].concat())?.command {
+            Some(Commands::Set { background, .. }) => Ok(background),
+            _ => panic!("Expected the set command"),
+        }
+    }
+
+    #[test]
+    fn background_is_optional() {
+        assert_eq!(parse_background(&["set", "-e", "Ripple", "-c", COLORS]).unwrap(), [0; 12]);
+    }
+
+    #[test]
+    fn background_is_parsed_alongside_the_gui_flag() {
+        let expected = [0, 20, 80, 0, 20, 80, 0, 20, 80, 0, 20, 80];
+        let background = "0,20,80,0,20,80,0,20,80,0,20,80";
+
+        assert_eq!(parse_background(&["-g", "-w", "set", "-e", "Ripple", "-c", COLORS, "-g", background]).unwrap(), expected);
+        assert_eq!(parse_background(&["set", "-e", "Ripple", "-c", COLORS, "--background", background]).unwrap(), expected);
+        assert!(parse_background(&["set", "-e", "Ripple", "-c", COLORS, "-g", "0,20,80"]).is_err());
+    }
 }

@@ -8,7 +8,7 @@ use std::sync::{
 #[cfg(debug_assertions)]
 use eframe::egui::style::DebugOptions;
 use eframe::{
-    egui::{CentralPanel, Context, CornerRadius, Frame, Layout, ScrollArea, Style, TopBottomPanel, ViewportCommand},
+    egui::{CentralPanel, Context, CornerRadius, Frame, Layout, Response, ScrollArea, Style, TopBottomPanel, Ui, ViewportCommand},
     emath::Align,
     epaint::{Color32, Vec2},
     CreationContext,
@@ -22,7 +22,12 @@ use tray_icon::menu::MenuEvent;
 use crate::{
     cli::OutputType,
     enums::Effects,
-    manager::{self, custom_effect::CustomEffect, profile::Profile, show_effect_ui, EffectManager, ManagerCreationError},
+    manager::{
+        self,
+        custom_effect::CustomEffect,
+        profile::{Profile, Zones},
+        show_effect_ui, EffectManager, ManagerCreationError,
+    },
     persist::Settings,
     tray::{QUIT_ID, SHOW_ID},
     DENY_HIDING,
@@ -51,6 +56,7 @@ pub struct App {
     menu_bar: MenuBarState,
     saved_items: SavedItems,
     global_rgb: [u8; 3],
+    global_background_rgb: [u8; 3],
     theme: Theme,
     toasts: Toasts,
 }
@@ -138,6 +144,7 @@ impl App {
             menu_bar: MenuBarState::new(gui_tx_c),
             saved_items: SavedItems::new(profiles, effects),
             global_rgb: [0; 3],
+            global_background_rgb: [0; 3],
             theme: Theme::default(),
             toasts: Toasts::default(),
         };
@@ -328,23 +335,14 @@ impl App {
 
                 let res = ui.add_enabled_ui(can_tweak_colors, |ui| {
                     ui.style_mut().spacing.item_spacing = Vec2::splat(self.theme.spacing.medium);
-                    let response = ui.horizontal(|ui| {
-                        ui.style_mut().spacing.interact_size = Vec2::new(70.0, 50.0);
+                    let response = show_zone_colors(ui, &mut self.current_profile.rgb_zones, &mut self.global_rgb, &mut self.state_changed);
 
-                        for i in 0..4 {
-                            self.state_changed |= ui.color_edit_button_srgb(&mut self.current_profile.rgb_zones[i].rgb).changed();
-                        }
-                    });
-
-                    ui.style_mut().spacing.interact_size = Vec2::new(response.response.rect.width(), 30.0);
-                    if ui.color_edit_button_srgb(&mut self.global_rgb).changed() {
-                        for i in 0..4 {
-                            self.current_profile.rgb_zones[i].rgb = self.global_rgb;
-                        }
-                        self.state_changed = true;
+                    if self.current_profile.effect.takes_background_color() {
+                        ui.label("Background");
+                        show_zone_colors(ui, &mut self.current_profile.background_zones, &mut self.global_background_rgb, &mut self.state_changed);
                     }
 
-                    response.response
+                    response
                 });
 
                 ui.set_width(res.inner.rect.width());
@@ -415,4 +413,29 @@ impl App {
             }
         }
     }
+}
+
+/// A color button for each zone, plus a wide one that sets all of them at once
+fn show_zone_colors(ui: &mut Ui, zones: &mut Zones, global_rgb: &mut [u8; 3], changed: &mut bool) -> Response {
+    let response = ui
+        .horizontal(|ui| {
+            ui.style_mut().spacing.interact_size = Vec2::new(70.0, 50.0);
+
+            for zone in zones.iter_mut() {
+                *changed |= ui.color_edit_button_srgb(&mut zone.rgb).changed();
+            }
+        })
+        .response;
+
+    ui.scope(|ui| {
+        ui.style_mut().spacing.interact_size = Vec2::new(response.rect.width(), 30.0);
+        if ui.color_edit_button_srgb(global_rgb).changed() {
+            for zone in zones.iter_mut() {
+                zone.rgb = *global_rgb;
+            }
+            *changed = true;
+        }
+    });
+
+    response
 }

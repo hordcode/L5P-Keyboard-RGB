@@ -89,7 +89,7 @@ pub fn play(manager: &mut Inner, p: &Profile) {
         }
 
         let rgb_array = p.rgb_array();
-        let mut final_arr: [u8; 12] = [0; 12];
+        let mut final_arr = p.background_rgb_array();
 
         for (i, ripple_move) in zone_state.iter().enumerate() {
             if ripple_move != &RippleMove::Off {
